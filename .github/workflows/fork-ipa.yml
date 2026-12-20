@@ -1,0 +1,85 @@
+name: Fork unsigned IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sync_upstream:
+        description: Merge K007-K/BitChord main before building
+        type: boolean
+        default: false
+  schedule:
+    # Weekly upstream sync + rebuild (Mon 11:17 SGT), so the refresh script
+    # can fetch a current fork IPA without a manual merge.
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-ipa-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Sync upstream
+        if: github.event_name == 'schedule' || inputs.sync_upstream
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/K007-K/BitChord.git
+          git fetch upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already contains upstream main."
+          else
+            git merge --no-edit -m "Merge upstream K007-K/BitChord [skip ci]" upstream/main
+            git push origin HEAD:main
+          fi
+
+      - name: Select Xcode
+        run: |
+          for candidate in /Applications/Xcode_26.6.app /Applications/Xcode_27.app /Applications/Xcode.app; do
+            if [ -d "$candidate/Contents/Developer" ]; then
+              echo "DEVELOPER_DIR=$candidate/Contents/Developer" >> "$GITHUB_ENV"
+              break
+            fi
+          done
+          xcodebuild -version
+
+      - name: Build unsigned IPA
+        env:
+          JOBS: "3"
+        run: |
+          # Upstream's script builds Release with signing disabled, ad-hoc signs
+          # extensions/app with entitlements, wraps Payload/, and verifies the IPA.
+          ./scripts/make-ipa.sh
+          ls -lh build/*.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bitchord-fork-unsigned-ipa
+          path: build/*.ipa
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish rolling fork-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          IPA=$(ls build/*.ipa | head -1)
+          SHA=$(git rev-parse HEAD)
+          gh release delete fork-latest --yes --cleanup-tag || true
+          gh release create fork-latest "$IPA" \
+            --target "$SHA" \
+            --title "BitChord fork (unsigned IPA)" \
+            --notes "Unsigned/ad-hoc IPA built by GitHub Actions from $SHA. Personal fork of K007-K/BitChord with a configurable ListenBrainz client label. Re-sign with your own Apple ID before installing."

@@ -149,6 +149,7 @@ extension AppSettings {
         case scrobbleDelaySeconds = "scrobble_delay_seconds"
         case listenBrainzEnabled = "listenbrainz_enabled"
         case listenBrainzPrimaryArtistOnly = "listenbrainz_primary_artist_only"
+        case listenBrainzClientLabel = "listenbrainz_client_label"
 
         // Discord Rich Presence (the token is a credential, not here)
         case discordUsername = "discord_username"

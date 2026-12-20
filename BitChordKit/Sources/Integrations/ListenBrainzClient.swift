@@ -12,7 +12,7 @@ import Foundation
 /// properly removes the need.
 public actor ListenBrainzClient {
     public static let submitURL = URL(string: "https://api.listenbrainz.org/1/submit-listens")!
-    public static let submissionClient = "BitChord"
+    public static let submissionClient = ListenBrainzClientLabel.defaultValue
     /// ListenBrainz ignores absurdly old timestamps; the Kotlin clamps to "now" below this floor.
     public static let minimumListenTimestamp: Int64 = 1_033_430_400
 
@@ -29,13 +29,14 @@ public actor ListenBrainzClient {
         song: Song,
         positionMs: Int64,
         durationMsOverride: Int64? = nil,
-        primaryArtistOnly: Bool = false
+        primaryArtistOnly: Bool = false,
+        submissionClient: String = ListenBrainzClientLabel.defaultValue
     ) -> Data? {
         guard !song.title.isEmpty else { return nil }
         let durationMs = durationMsOverride ?? ScrobbleTiming.parseDurationMs(song.durationText)
         var additionalInfo: [String: Any] = [
             "position_ms": positionMs,
-            "submission_client": submissionClient,
+            "submission_client": ListenBrainzClientLabel.normalized(submissionClient),
         ]
         if durationMs > 0 { additionalInfo["duration_ms"] = durationMs }
         let metadata: [String: Any] = [
@@ -56,7 +57,8 @@ public actor ListenBrainzClient {
         endMs: Int64,
         nowSeconds: Int64? = nil,
         durationMsOverride: Int64? = nil,
-        primaryArtistOnly: Bool = false
+        primaryArtistOnly: Bool = false,
+        submissionClient: String = ListenBrainzClientLabel.defaultValue
     ) -> Data? {
         guard !song.title.isEmpty else { return nil }
         let durationMs = durationMsOverride ?? ScrobbleTiming.parseDurationMs(song.durationText)
@@ -67,7 +69,7 @@ public actor ListenBrainzClient {
         var additionalInfo: [String: Any] = [
             "start_ms": startMs,
             "end_ms": endMs,
-            "submission_client": submissionClient,
+            "submission_client": ListenBrainzClientLabel.normalized(submissionClient),
         ]
         if durationMs > 0 { additionalInfo["duration_ms"] = durationMs }
         let metadata: [String: Any] = [
@@ -91,12 +93,14 @@ public actor ListenBrainzClient {
         song: Song?,
         positionMs: Int64,
         durationMsOverride: Int64? = nil,
-        primaryArtistOnly: Bool = false
+        primaryArtistOnly: Bool = false,
+        submissionClient: String = ListenBrainzClientLabel.defaultValue
     ) async -> Bool {
         guard !token.isEmpty, let song,
               let body = Self.playingNowBody(
                   song: song, positionMs: positionMs,
-                  durationMsOverride: durationMsOverride, primaryArtistOnly: primaryArtistOnly
+                  durationMsOverride: durationMsOverride, primaryArtistOnly: primaryArtistOnly,
+                  submissionClient: submissionClient
               )
         else { return false }
         return await post(token: token, body: body)
@@ -110,12 +114,14 @@ public actor ListenBrainzClient {
         startMs: Int64,
         endMs: Int64,
         durationMsOverride: Int64? = nil,
-        primaryArtistOnly: Bool = false
+        primaryArtistOnly: Bool = false,
+        submissionClient: String = ListenBrainzClientLabel.defaultValue
     ) async -> ScrobbleSubmissionOutcome {
         guard !token.isEmpty, let song,
               let body = Self.finishedBody(
                   song: song, startMs: startMs, endMs: endMs,
-                  durationMsOverride: durationMsOverride, primaryArtistOnly: primaryArtistOnly
+                  durationMsOverride: durationMsOverride, primaryArtistOnly: primaryArtistOnly,
+                  submissionClient: submissionClient
               )
         else { return .rejectedPermanent }
         return await postOutcome(token: token, body: body)
@@ -130,11 +136,13 @@ public actor ListenBrainzClient {
         startMs: Int64,
         endMs: Int64,
         durationMsOverride: Int64? = nil,
-        primaryArtistOnly: Bool = false
+        primaryArtistOnly: Bool = false,
+        submissionClient: String = ListenBrainzClientLabel.defaultValue
     ) async -> Bool {
         await submitFinishedOutcome(
             token: token, song: song, startMs: startMs, endMs: endMs,
-            durationMsOverride: durationMsOverride, primaryArtistOnly: primaryArtistOnly
+            durationMsOverride: durationMsOverride, primaryArtistOnly: primaryArtistOnly,
+            submissionClient: submissionClient
         ) == .sent
     }
 

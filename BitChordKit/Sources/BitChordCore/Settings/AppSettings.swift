@@ -846,6 +846,16 @@ public final class AppSettings {
         didSet { write(.listenBrainzPrimaryArtistOnly, listenBrainzPrimaryArtistOnly) }
     }
 
+    /// Editable ListenBrainz `submission_client` label. Blank resets to the honest fork default;
+    /// values are trimmed and capped so a pasted paragraph cannot become a client name.
+    public var listenBrainzClientLabel: String = ListenBrainzClientLabel.defaultValue {
+        didSet {
+            let normalized = ListenBrainzClientLabel.normalized(listenBrainzClientLabel)
+            if normalized != listenBrainzClientLabel { listenBrainzClientLabel = normalized }
+            write(.listenBrainzClientLabel, normalized)
+        }
+    }
+
     /// Spotify `sp_dc` cookie for the Spotify canvas provider. Keychain-backed.
     public var spotifySpdcToken: String = "" {
         didSet { writeCredential(.spotifySpdcToken, spotifySpdcToken) }
@@ -1369,6 +1379,7 @@ public final class AppSettings {
         listenBrainzEnabled = readBool(.listenBrainzEnabled, default: false)
         listenBrainzToken = readCredential(.listenBrainzToken)
         listenBrainzPrimaryArtistOnly = readBool(.listenBrainzPrimaryArtistOnly, default: false)
+        listenBrainzClientLabel = ListenBrainzClientLabel.normalized(readString(.listenBrainzClientLabel) ?? "")
         spotifySpdcToken = readCredential(.spotifySpdcToken)
 
         discordToken = readCredential(.discordToken)

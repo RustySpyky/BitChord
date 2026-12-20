@@ -32,7 +32,23 @@ final class ListenBrainzPayloadTests: XCTestCase {
         let info = try XCTUnwrap(meta["additional_info"] as? [String: Any])
         XCTAssertEqual(info["position_ms"] as? Int, 64_000)
         XCTAssertEqual(info["duration_ms"] as? Int, 227_000)
-        XCTAssertEqual(info["submission_client"] as? String, "BitChord")
+        XCTAssertEqual(info["submission_client"] as? String, "BitChord Karaoke")
+    }
+
+    func testSubmissionClientLabelIsConfigurableAndNormalized() throws {
+        let custom = try json(ListenBrainzClient.playingNowBody(
+            song: song(), positionMs: 0, submissionClient: "  BitChord Fork  "
+        ))
+        let customInfo = try XCTUnwrap(try metadata(from: custom)["additional_info"] as? [String: Any])
+        XCTAssertEqual(customInfo["submission_client"] as? String, "BitChord Fork")
+
+        let blank = try json(ListenBrainzClient.finishedBody(
+            song: song(), startMs: 1_000, endMs: 2_000, submissionClient: "   "
+        ))
+        let blankInfo = try XCTUnwrap(try metadata(from: blank)["additional_info"] as? [String: Any])
+        XCTAssertEqual(blankInfo["submission_client"] as? String, ListenBrainzClientLabel.defaultValue)
+        XCTAssertEqual(ListenBrainzClientLabel.normalized(String(repeating: "x", count: 100)).count, 80)
+        XCTAssertTrue(ListenBrainzClientLabel.presets.allSatisfy { !$0.localizedCaseInsensitiveContains("Ryan") })
     }
 
     func testPlayingNowPrimaryArtistOnly() throws {

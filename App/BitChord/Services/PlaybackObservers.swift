@@ -81,7 +81,8 @@ final class ScrobblingObserver: PlaybackEventObserver {
                         canSendLastFM: state.lastFMScrobble,
                         listenBrainz: listenBrainz,
                         listenBrainzToken: state.listenBrainzToken,
-                        canSendListenBrainz: state.listenBrainzScrobble
+                        canSendListenBrainz: state.listenBrainzScrobble,
+                        listenBrainzClientLabel: state.listenBrainzClientLabel
                     )
                 case .retryLater:
                     await queue.enqueue(
@@ -133,7 +134,8 @@ final class ScrobblingObserver: PlaybackEventObserver {
             canSendLastFM: state.lastFMScrobble,
             listenBrainz: listenBrainz,
             listenBrainzToken: state.listenBrainzToken,
-            canSendListenBrainz: state.listenBrainzScrobble
+            canSendListenBrainz: state.listenBrainzScrobble,
+            listenBrainzClientLabel: state.listenBrainzClientLabel
         )
     }
 
@@ -241,14 +243,20 @@ final class ScrobblingObserver: PlaybackEventObserver {
         guard settings.listenBrainzEnabled, !settings.listenBrainzToken.isEmpty else { return }
         let token = settings.listenBrainzToken
         let primary = settings.listenBrainzPrimaryArtistOnly
+        let label = settings.listenBrainzClientLabel
         let client = listenBrainz
-        Task { await client.submitPlayingNow(token: token, song: song, positionMs: 0, primaryArtistOnly: primary) }
+        Task {
+            await client.submitPlayingNow(
+                token: token, song: song, positionMs: 0, primaryArtistOnly: primary, submissionClient: label
+            )
+        }
     }
 
     private func submitListenBrainzFinished(_ song: Song, endMs: Int64) {
         guard !settings.listenBrainzToken.isEmpty, !song.title.isEmpty else { return }
         let token = settings.listenBrainzToken
         let primary = settings.listenBrainzPrimaryArtistOnly
+        let label = settings.listenBrainzClientLabel
         let client = listenBrainz
         let queue = self.queue
         let gate = self.gate
@@ -262,7 +270,7 @@ final class ScrobblingObserver: PlaybackEventObserver {
         let timestamp = max(start / 1_000, Int64(Date().timeIntervalSince1970) - 60)
         Task {
             let outcome = await client.submitFinishedOutcome(
-                token: token, song: song, startMs: start, endMs: end, primaryArtistOnly: primary
+                token: token, song: song, startMs: start, endMs: end, primaryArtistOnly: primary, submissionClient: label
             )
             switch outcome {
             case .sent:
@@ -296,6 +304,7 @@ private final class ScrobbleGate: Sendable {
         var lastFMConfiguration: LastFMConfiguration
         var listenBrainzScrobble: Bool
         var listenBrainzToken: String
+        var listenBrainzClientLabel: String
     }
 
     private let settings: AppSettings
@@ -313,7 +322,8 @@ private final class ScrobbleGate: Sendable {
                 lastFMScrobble: signedIn && settings.lastfmScrobbleEnabled,
                 lastFMConfiguration: LastFMConfiguration.resolved(settings: settings),
                 listenBrainzScrobble: listenBrainzActive,
-                listenBrainzToken: settings.listenBrainzToken
+                listenBrainzToken: settings.listenBrainzToken,
+                listenBrainzClientLabel: settings.listenBrainzClientLabel
             )
         }
     }

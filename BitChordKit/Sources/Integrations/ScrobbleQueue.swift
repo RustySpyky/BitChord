@@ -119,7 +119,8 @@ public actor ScrobbleQueue {
         canSendLastFM: Bool = false,
         listenBrainz: ListenBrainzClient? = nil,
         listenBrainzToken: String? = nil,
-        canSendListenBrainz: Bool = false
+        canSendListenBrainz: Bool = false,
+        listenBrainzClientLabel: String = ListenBrainzClientLabel.defaultValue
     ) async -> Int {
         await loadIfNeeded()
         guard !isFlushing, !entries.isEmpty else { return 0 }
@@ -168,7 +169,8 @@ public actor ScrobbleQueue {
                     startMs: item.startMs,
                     endMs: item.endMs,
                     durationMsOverride: durationMsOverride,
-                    primaryArtistOnly: item.primaryArtistOnly
+                    primaryArtistOnly: item.primaryArtistOnly,
+                    submissionClient: listenBrainzClientLabel
                 )
                 switch outcome {
                 case .sent:

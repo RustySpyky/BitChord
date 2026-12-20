@@ -252,24 +252,45 @@ struct ListenBrainzTokenAlert: View {
     let onDismiss: () -> Void
     @Environment(AppSettings.self) private var settings
     @State private var token = ""
+    @State private var clientLabel = ListenBrainzClientLabel.defaultValue
 
     var body: some View {
         FrostedAlertCard(onDismiss: onDismiss) {
             AlertBody {
                 AlertHeader(title: L10n.listenbrainzToken, message: L10n.listenbrainzTokenDescription)
                     .padding(.bottom, 14)
-                AlertTextField(placeholder: L10n.apiToken, text: $token, onSubmit: save)
+                AlertTextField(placeholder: L10n.apiToken, text: $token, submitLabel: .next)
+                    .padding(.bottom, 8)
+                AlertTextField(placeholder: "Client label", text: $clientLabel, onSubmit: save)
+                HStack(spacing: 6) {
+                    ForEach(ListenBrainzClientLabel.presets, id: \.self) { preset in
+                        Button(preset) { clientLabel = preset }
+                            .font(.caption2.weight(.medium))
+                            .lineLimit(1)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 5)
+                            .background(
+                                Color.accentColor.opacity(clientLabel == preset ? 0.22 : 0.10),
+                                in: Capsule()
+                            )
+                    }
+                }
+                .padding(.top, 8)
             }
             AlertRule()
             AlertAction(label: L10n.save, emphasised: true, action: save)
             AlertRule()
             AlertAction(label: L10n.cancel, action: onDismiss)
         }
-        .onAppear { token = settings.listenBrainzToken }
+        .onAppear {
+            token = settings.listenBrainzToken
+            clientLabel = settings.listenBrainzClientLabel
+        }
     }
 
     private func save() {
         settings.listenBrainzToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        settings.listenBrainzClientLabel = clientLabel
         onDismiss()
     }
 }

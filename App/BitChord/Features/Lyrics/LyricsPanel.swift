@@ -162,7 +162,8 @@ struct LyricClockFeed: View {
     let trackKey: String
 
     var body: some View {
-        let position = LyricsOffset.adjustedPosition(positionMs: Int(player.position * 1_000), offsetMs: offsetMs)
+        let effectiveOffset = offsetMs + (player.karaoke?.delayMs ?? 0)
+        let position = LyricsOffset.adjustedPosition(positionMs: Int(player.position * 1_000), offsetMs: effectiveOffset)
         let playing = player.isPlaying
         let rate = player.speed
         Color.clear
@@ -173,7 +174,7 @@ struct LyricClockFeed: View {
             .onChange(of: position) { clock.report(positionMs: position, isPlaying: playing, rate: rate) }
             .onChange(of: playing) { clock.report(positionMs: position, isPlaying: playing, rate: rate) }
             .onChange(of: rate) { clock.report(positionMs: position, isPlaying: playing, rate: rate) }
-            .onChange(of: offsetMs) {
+            .onChange(of: effectiveOffset) {
                 connect()
                 clock.reset(positionMs: position, isPlaying: playing, rate: rate)
             }
@@ -182,7 +183,7 @@ struct LyricClockFeed: View {
     }
 
     private func connect() {
-        let offset = offsetMs
+        let offset = offsetMs + (player.karaoke?.delayMs ?? 0)
         clock.source = { [weak player] in
             guard let player else { return (0, false) }
             return (LyricsOffset.adjustedPosition(positionMs: Int(player.position * 1_000), offsetMs: offset), player.isPlaying)
@@ -241,8 +242,18 @@ struct LyricsPanelContent: View {
                 )
             }
             LyricsTranslationDiscs(translation: translation, hasLyrics: !lines.isEmpty,
-                                   shown: chrome.active && chrome.controlsOpen && !picking && spicyCredit == nil)
+                                   shown: chrome.active && chrome.controlsOpen && !picking,
+                                   translationAllowed: spicyCredit == nil)
                 .padding(.bottom, 4)
+            if settings.karaokeFeature, let session = player?.karaoke, chrome.active, !picking {
+                KaraokeLevels(session: session)
+                    .id(ObjectIdentifier(session))
+                    .opacity(chrome.controlsOpen ? 1 : 0)
+                    .allowsHitTesting(chrome.controlsOpen)
+                    .accessibilityHidden(!chrome.controlsOpen)
+                    .padding(.bottom, 52)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             // The bar arrives and leaves without a transition of its own: it is an instruction over
             // the words, and one that has to be legible the instant it is on.
             if let share, share.picking {
@@ -1134,29 +1145,42 @@ private struct LyricsSkeleton: View {
 
 // MARK: - Translate and romanize
 
-/// The romanize disc at the foot's leading corner and the translate disc at its trailing one,
+/// Translation controls and the karaoke mixer,
 /// floated over the lyrics rather than laid out under them so they cost the page no line. They
 /// ride on the player's controls: away when the controls are.
 private struct LyricsTranslationDiscs: View {
+    @Environment(AppModel.self) private var app: AppModel?
     let translation: LyricsTranslationController
     let hasLyrics: Bool
     let shown: Bool
+    let translationAllowed: Bool
+
+    private var karaokeApp: AppModel? {
+        guard let app, app.settings.karaokeFeature, !app.player.karaokeSafety.tooSlow else { return nil }
+        return app
+    }
 
     var body: some View {
         HStack {
-            LyricsTranslationDisc(
-                kind: .romanize,
-                state: translation.romanizationState,
-                showing: translation.showingRomanization,
-                enabled: shown && hasLyrics
-            ) { toggle(translation.romanizationState) { translation.toggleRomanization() } }
-            Spacer()
-            LyricsTranslationDisc(
-                kind: .translate,
-                state: translation.translationState,
-                showing: translation.showingTranslation,
-                enabled: shown && hasLyrics
-            ) { toggle(translation.translationState) { translation.toggleTranslation() } }
+            if translationAllowed {
+                LyricsTranslationDisc(
+                    kind: .romanize,
+                    state: translation.romanizationState,
+                    showing: translation.showingRomanization,
+                    enabled: shown && hasLyrics
+                ) { toggle(translation.romanizationState) { translation.toggleRomanization() } }
+                if karaokeApp == nil { Spacer() }
+                LyricsTranslationDisc(
+                    kind: .translate,
+                    state: translation.translationState,
+                    showing: translation.showingTranslation,
+                    enabled: shown && hasLyrics
+                ) { toggle(translation.translationState) { translation.toggleTranslation() } }
+            }
+            if let app = karaokeApp {
+                Spacer()
+                KaraokeControl(app: app)
+            }
         }
         .opacity(shown ? 1 : 0)
         .animation(.easeOut(duration: shown ? 0.22 : 0.16), value: shown)
@@ -1203,12 +1227,8 @@ struct LyricsTranslationDisc: View {
         let tint: Double = (!enabled || state == .sameLanguage) ? 0.42 : (active ? 1 : 0.82)
         Button(action: action) {
             ZStack {
-                if #available(iOS 26.0, *) {
-                    shape.fill(.white.opacity(active ? 0.16 : 0.04))
-                        .glassEffect(.clear.tint(Color.black.opacity(0.32)).interactive(), in: shape)
-                } else {
-                    shape.fill(.white.opacity(active ? 0.34 : 0.18))
-                }
+                PlayerGlassFill(shape: shape, fill: .white.opacity(active ? 0.16 : 0.04),
+                                    tint: Color.black.opacity(0.32), fallback: .white.opacity(active ? 0.34 : 0.18))
                 shape.strokeBorder(Color.white.opacity(active ? 0.32 : 0.14), lineWidth: 0.5)
                 if loading {
                     ProgressView()

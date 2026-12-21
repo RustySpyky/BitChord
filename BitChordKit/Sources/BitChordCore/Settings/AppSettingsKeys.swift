@@ -15,6 +15,7 @@ extension AppSettings {
         case youtubePremiumAudio = "youtube_premium_audio"
         case youtubeAudioCodec = "youtube_audio_codec"
         case wifiOnlyDownloads = "wifi_only_downloads"
+        case exportCompatibleDownloads = "export_downloads"
         case downloadCanvas = "download_canvas"
         case keepLikedDownloaded = "keep_liked_downloaded"
         case autoSyncPlaylists = "auto_sync_playlists"
@@ -22,6 +23,7 @@ extension AppSettings {
 
         // Playback
         case crossfadeSeconds = "crossfade_seconds"
+        case pureAudio = "pure_audio"
         case smartFadeEnabled = "smart_fade_enabled"
         case automixPerformanceMode = "automix_performance_mode"
         case skipSilence = "skip_silence"
@@ -37,6 +39,11 @@ extension AppSettings {
         case directSourceStreamLegacy = "direct_source_stream"
         case directSourceStream = "direct_source_stream_mode"
         case spatialAudio = "spatial_audio"
+        case karaokeFeature = "karaoke_feature"
+        case karaokeVocals = "karaoke_vocal_level"
+        case karaokeDrums = "karaoke_drums_level"
+        case karaokeBass = "karaoke_bass_level"
+        case karaokeInstruments = "karaoke_other_level"
         case playbackSpeed = "playback_speed"
         case autoplay = "autoplay"
         case shuffleEnabled = "shuffle_enabled"
@@ -47,6 +54,7 @@ extension AppSettings {
         case smartVersionAlignment = "smart_version_alignment"
         case showBestPart = "show_best_part"
         case audioCacheLimitBytes = "audio_cache_limit_bytes"
+        case filterNonMusicAudio = "filter_non_music_audio"
         case showCacheFolder = "show_cache_folder"
 
         // Equalizer
@@ -66,6 +74,9 @@ extension AppSettings {
         case showListenTogetherButton = "show_listen_together_button"
         case showNerdStats = "show_nerd_stats"
         case reduceAnimation = "reduce_animation"
+        case liquidGlass = "liquid_glass"
+        case glassPerformance = "glass_performance"
+        case progressiveBlur = "progressive_blur"
         case reduceDynamicBlur = "reduce_dynamic_blur"
         case hideVolumeBar = "hide_volume_bar"
         case hidePlayerHandle = "hide_player_handle"
@@ -82,6 +93,7 @@ extension AppSettings {
         case hideHomeMoods = "hide_home_moods"
         case squareVideoThumbnails = "square_video_thumbnails"
         case fullBleedArtwork = "full_bleed_artwork"
+        case portraitCoverArt = "portrait_cover_art"
         case fullBleedDetailArtwork = "full_bleed_detail_artwork"
         case showTotalDuration = "show_total_duration"
         case legacyMeshGradient = "legacy_mesh_gradient"
@@ -190,7 +202,8 @@ extension AppSettings {
                 return .int
             case .audioCacheLimitBytes:
                 return .long
-            case .playbackSpeed, .equalizerBalance, .scrobbleDelayPercent:
+            case .karaokeVocals, .karaokeDrums, .karaokeBass, .karaokeInstruments,
+                 .playbackSpeed, .equalizerBalance, .scrobbleDelayPercent:
                 return .float
             case .appAnalyticsChoice, .appAnalyticsID,
                  .audioQualityLegacy, .audioQualityWifi, .audioQualityCellular, .downloadQuality,

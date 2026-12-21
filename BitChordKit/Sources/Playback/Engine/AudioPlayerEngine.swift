@@ -93,6 +93,12 @@ public final class AudioPlayerEngine {
     /// Length of ``currentItem`` reported by the decoder (or known segmented playlist length), nil
     /// while the item has only the catalogue estimate.
     public var decodedDuration: TimeInterval? { active.current?.decodedDuration }
+
+    /// Identity of the actual open asset, including cache rendition and recovery replacements.
+    public var currentAssetURL: URL? {
+        guard let entry = active.current, entry.item.id == currentItem?.id else { return nil }
+        return entry.asset.url
+    }
     public internal(set) var lastError: PlaybackError?
     public internal(set) var stats: PlaybackStats?
     /// How ``currentItem``'s audio reaches the output: through the DSP tap, bit-transparent
@@ -156,6 +162,8 @@ public final class AudioPlayerEngine {
             skipSilenceChanged()
         }
     }
+
+    @ObservationIgnored private(set) var bypassProcessing = false
 
     /// No transitions while true: a Listen Together party (every member would start the next song
     /// at a different moment), or a version swap that owns the standby deck. Also true, whatever it
@@ -221,6 +229,14 @@ public final class AudioPlayerEngine {
 
     @ObservationIgnored let configuration: Configuration
     @ObservationIgnored let clock: PlaybackClock
+    /// Session-only mute, independent of system volume and the crossfade/sleep gains.
+    public var isMuted = false {
+        didSet {
+            deckA.player.isMuted = isMuted
+            deckB.player.isMuted = isMuted
+        }
+    }
+
     @ObservationIgnored var deckA: PlaybackDeck
     @ObservationIgnored var deckB: PlaybackDeck
     @ObservationIgnored var active: PlaybackDeck
@@ -337,6 +353,7 @@ public final class AudioPlayerEngine {
     }
 
     func wire(_ deck: PlaybackDeck) {
+        deck.player.isMuted = isMuted
         deck.onEvent = { [weak self] deck, event in self?.handle(event, from: deck) }
         deck.observePeriodically(every: configuration.positionUpdateInterval) { [weak self] deck in
             self?.positionTick(deck)
@@ -569,7 +586,8 @@ public final class AudioPlayerEngine {
     /// Call when a DSP setting changes (EQ, widening, normalization, Automix): each loaded item is
     /// asked again whether it needs its tap, so a lossless track gains one the moment the EQ goes
     /// on and loses it again when the EQ goes off.
-    public func audioProcessingDidChange() {
+    public func audioProcessingDidChange(bypass: Bool? = nil) {
+        if let bypass { bypassProcessing = bypass }
         for (entry, deck) in [(active.current, active), (active.queued, active), (standby.current, standby)] {
             guard let entry else { continue }
             applySignalPath(to: entry, on: deck)

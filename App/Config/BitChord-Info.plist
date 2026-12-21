@@ -6,7 +6,8 @@
 	<string>$(BITCHORD_ANALYTICS_HOST)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>com.music.bitchord.analysis</string>
+		<string>com.music.bitchord.playlist-sync</string>
+		<string>com.music.bitchord.drive-sync</string>
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
@@ -22,6 +23,14 @@
 		</dict>
 		<dict>
 			<key>CFBundleURLName</key>
+			<string>Google Drive OAuth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(GOOGLE_DRIVE_CALLBACK_SCHEME)</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
 			<string>Spotify OAuth</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
@@ -31,6 +40,10 @@
 	</array>
 	<key>SPOTIFY_ACCOUNTS_HOST</key>
 	<string>$(SPOTIFY_ACCOUNTS_HOST)</string>
+	<key>KARAOKE_MODEL_HOST</key>
+	<string>$(KARAOKE_MODEL_HOST)</string>
+	<key>KARAOKE_MODEL_PATH</key>
+	<string>$(KARAOKE_MODEL_PATH)</string>
 	<key>SPOTIFY_API_HOST</key>
 	<string>$(SPOTIFY_API_HOST)</string>
 	<key>SPOTIFY_CALLBACK_SCHEME</key>
@@ -45,6 +58,12 @@
 	<array>
 		<string>INMediaCategoryMusic</string>
 	</array>
+	<key>MUSICBRAINZ_CONTACT</key>
+	<string>$(MUSICBRAINZ_CONTACT)</string>
+	<key>MUSICBRAINZ_HOST</key>
+	<string>$(MUSICBRAINZ_HOST)</string>
+	<key>LASTFM_RELAY_HOST</key>
+	<string>$(LASTFM_RELAY_HOST)</string>
 	<key>LASTFM_API_KEY</key>
 	<string>$(LASTFM_API_KEY)</string>
 	<key>LASTFM_API_SECRET</key>

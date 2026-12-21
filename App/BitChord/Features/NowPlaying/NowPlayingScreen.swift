@@ -19,6 +19,7 @@ import Theming
 ///
 /// Swipe the artwork sideways to skip, down to close, up to open the queue.
 struct NowPlayingScreen: View {
+    var onSearch: () -> Void = {}
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
     @Environment(AppModel.self) private var app
@@ -83,6 +84,18 @@ struct NowPlayingScreen: View {
         // A container: without this the screen identifier lands on every child and hides theirs.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.nowPlaying")
+        .modifier(PlayerShortcuts(
+            enabled: model.sheet == nil && !lyricsShare.picking,
+            search: onSearch,
+            lyrics: { withAnimation(NowPlayingMotion.collapse) { model.panes.toggleLyrics() } },
+            escape: {
+                if model.panes.panelOpen {
+                    withAnimation(NowPlayingMotion.collapse) { model.panes.showMain() }
+                } else {
+                    router.nowPlaying.close()
+                }
+            }
+        ))
         .accessibilityAction(.escape) {
             if model.sheet == .songActions {
                 model.sheet = nil
@@ -360,24 +373,35 @@ private struct PortraitPlayer: View {
         let moving = router.nowPlaying.isMoving
         let hero = fillsWindow && router.nowPlaying.isBanner(live: heroMode)
         let bannerHeight = sleeveFrame == .zero ? 0 : sleeveFrame.maxY + NowPlayingLayout.artTitleGap / 2
+        // Android labels this 4:3 but draws a portrait frame, four units high for three wide.
+        // Keep the deck anchored to the original sleeve and wait for a clip's decoded aspect.
+        let portrait = hero && settings.fullBleedArtwork && settings.portraitCoverArt && !song.isVideo &&
+            (model.canvas.canvas == nil || (model.canvas.aspect > 0 && model.canvas.aspect < 1))
+        let heroHeight = portrait ? max(bannerHeight, min(size.height, size.width * 4 / 3)) : bannerHeight
+        let resize: Animation? = reduceAnimation ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.42)
         let spread = self.spread
         let deckShown = model.panes.deckShown(picking: lyricsShare?.picking ?? false)
         ZStack(alignment: .top) {
-            backdrop(main: main, seam: hero ? bannerHeight : 0)
+            backdrop(main: main, seam: hero ? heroHeight : 0)
+                .animation(resize, value: portrait)
                 .dockFade()
             if hero, bannerHeight > 0 {
                 PlayerHeroBanner(
                     image: artworkImage,
+                    extendsBehindTitle: heroHeight > bannerHeight,
                     canvas: main ? model.canvas.canvas : nil,
                     isPlaying: player.isPlaying,
                     pausedForTransition: moving || model.sheet != nil,
                     onCanvasRendered: { model.canvas.rendered = $0 },
+                    onCanvasAspect: { model.canvas.aspect = $0 },
                     onCanvasFrame: canvasFrameHandler(main: main)
                 )
                 .docked(
-                    open: CGRect(x: 0, y: 0, width: size.width, height: bannerHeight),
-                    shape: ArtworkShape(corner: 0, castsShadow: false, dissolves: true)
+                    open: CGRect(x: 0, y: 0, width: size.width, height: heroHeight),
+                    shape: ArtworkShape(corner: 0, castsShadow: false, dissolves: true,
+                                        fadeFraction: NowPlayingLayout.heroFadeFraction * bannerHeight / heroHeight)
                 )
+                .animation(resize, value: portrait)
                 .opacity(main ? 1 : 0)
                 .animation(NowPlayingMotion.collapse, value: main)
                 // Under the handle and the scrim until the player has faded out, then over it: raised
@@ -412,7 +436,7 @@ private struct PortraitPlayer: View {
                 // scroll that would reveal it is refused (see the panel's lower-half tap), so
                 // nothing brings the player back under somebody choosing lines.
                 if deckShown || deckMounted {
-                    PlayerDeck(song: song, model: model, spread: spread)
+                    PlayerDeck(song: song, model: model, spread: spread, wideArtwork: wideArtwork)
                         .frame(maxWidth: columnWidth)
                         .padding(.horizontal, NowPlayingLayout.gutter)
                         .padding(.top, 8)
@@ -517,12 +541,24 @@ private struct PortraitPlayer: View {
         )
     }
 
-    /// Height the artwork block doesn't need, handed to the two gaps around the transport, where a
-    /// tall screen should do its breathing — at most 48 pt, the rest back to the artwork.
+    private var artworkAspect: CGFloat {
+        settings.thumbnailAspect(isVideo: song.isVideo)
+    }
+
+    private var wideArtwork: Bool {
+        model.panes.pane == .main && artworkAspect > 1
+    }
+
+    /// Wide thumbnails leave extra room. Keep space above the picture and share
+    /// the remainder across the deck instead of centering the credits in a void.
     private var spread: CGFloat {
         let width = min(size.width - NowPlayingLayout.gutter * 2, artworkWidth)
         let middle = size.height - Self.topStrip - deckBase - 8 - max(insets.bottom, 12) - 4 + insets.bottom
         let block = NowPlayingLayout.artTitleGap + NowPlayingLayout.headerHeight
+        if wideArtwork {
+            let spare = middle - width / artworkAspect - block
+            return min(132, max(0, spare - 60)).rounded(.down)
+        }
         let wantArt = min(width, middle - block)
         let slack = max(middle - wantArt - block, 0)
         return (min(slack, 48) / 2).rounded(.down) * 2
@@ -590,7 +626,7 @@ private struct PortraitPlayer: View {
 
     private func mainBlock() -> some View {
         GeometryReader { geo in
-            let side = NowPlayingLayout.sleeveSide(width: geo.size.width, height: geo.size.height)
+            let side = NowPlayingLayout.sleeveSide(width: geo.size.width, height: geo.size.height, aspect: artworkAspect)
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 sleeve(side: side)
@@ -598,6 +634,7 @@ private struct PortraitPlayer: View {
                 PlayerCredits(song: song, model: model)
                     .matchedGeometryEffect(id: "credits", in: namespace)
                 Spacer(minLength: 0)
+                    .frame(maxHeight: wideArtwork ? 16 : nil)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -609,7 +646,7 @@ private struct PortraitPlayer: View {
     /// The card's place in the layout. The artwork itself is drawn by ``artworkOverlay``.
     private func sleeve(side: CGFloat) -> some View {
         Color.clear
-            .frame(width: side, height: side / settings.thumbnailAspect(isVideo: song.isVideo))
+            .frame(width: side, height: side / artworkAspect)
             .artworkSlot(.card)
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(Self.space)) }) { frame in
                 if frame != sleeveFrame { sleeveFrame = frame }

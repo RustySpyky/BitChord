@@ -8,6 +8,7 @@ import Theming
 
 /// The app's tab shell.
 struct RootTabView: View {
+    var glass = GlassAppearance()
     @Environment(AppRouter.self) private var router
     @Environment(PlayerController.self) private var player
     @Environment(AppModel.self) private var model
@@ -18,6 +19,7 @@ struct RootTabView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var searchAfterPlayer = false
     @State private var downloadsReady = false
     @State private var activeBrowseItem: BrowseItem?
     @State private var activeBrowseAnchor: CGRect?
@@ -38,6 +40,17 @@ struct RootTabView: View {
     var body: some View {
         @Bindable var router = router
         tabShell
+        .modifier(PlayerShortcuts(
+            enabled: !router.nowPlaying.isPresented && router.sheet == nil &&
+                activeBrowseItem == nil && activeSongItem == nil && !activeProfileOverlay,
+            search: { router.select(.search) },
+            lyrics: {
+                settings.lastPlayerScreen = .lyrics
+                router.nowPlaying.open()
+            },
+            escape: router.selectedTab == .search && router.path(for: .search).isEmpty
+                ? { router.leaveSearch() } : nil
+        ))
         .overlay(alignment: .bottom) {
             if #available(iOS 26.1, *), !router.nowPlaying.isPresented {
                 VStack(spacing: 8) {
@@ -98,10 +111,18 @@ struct RootTabView: View {
         .sheet(item: modalSheetBinding) { sheet in
             presented(SheetDestination(sheet: sheet))
         }
-        .fullScreenCover(isPresented: router.nowPlaying.presentation) {
+        .fullScreenCover(isPresented: router.nowPlaying.presentation, onDismiss: {
+            // Search can only take keyboard focus once the player releases the window.
+            guard searchAfterPlayer else { return }
+            searchAfterPlayer = false
+            router.select(.search)
+        }) {
             // Not themed: the player is always dark, and a forced Light theme from here would
             // compete with its own `.preferredColorScheme(.dark)`.
-            presented(NowPlayingScreen(), themed: false)
+            presented(NowPlayingScreen(onSearch: {
+                searchAfterPlayer = true
+                router.nowPlaying.close()
+            }), themed: false)
                 // The tabs stay drawn under the player, so pulling it down shows them.
                 .presentationBackground(.clear)
         }
@@ -132,11 +153,7 @@ struct RootTabView: View {
             #endif
             let net = model.network.status
             if net.isOnline {
-                DriveBackupManager.shared.syncIfDueOnLaunch(
-                    stats: model.replayStats,
-                    downloadLibrary: model.downloadLibrary,
-                    isMetered: net.isMetered == true
-                )
+                Task { await DriveBackupManager.shared.syncIfDue(in: model) }
                 if UserDefaults.standard.bool(forKey: OnboardingScreen.doneKey) {
                     await AppUpdateService.shared.checkOnLaunch()
                 }
@@ -180,7 +197,7 @@ struct RootTabView: View {
             browseDismissTask?.cancel()
             browseDismissTask = nil
             let dark = settings.themeMode.colorScheme.map { $0 == .dark } ?? (systemColorScheme == .dark)
-            if activeBrowseItem == nil && !settings.reduceDynamicBlur {
+            if activeBrowseItem == nil && !glass.solid {
                 activeBrowseSnapshot = OverlayBackdropRenderer.captureBlurredBackdrop(dark: dark)
             }
             activeBrowseAnchor = router.menuSourceFrame
@@ -229,7 +246,7 @@ struct RootTabView: View {
             songDismissTask?.cancel()
             songDismissTask = nil
             let dark = settings.themeMode.colorScheme.map { $0 == .dark } ?? (systemColorScheme == .dark)
-            if activeSongItem == nil && !settings.reduceDynamicBlur {
+            if activeSongItem == nil && !glass.solid {
                 activeSongSnapshot = OverlayBackdropRenderer.captureBlurred(
                     dark: dark,
                     blurRadius: 11.0,
@@ -284,7 +301,7 @@ struct RootTabView: View {
             profileDismissTask?.cancel()
             profileDismissTask = nil
             let dark = settings.themeMode.colorScheme.map { $0 == .dark } ?? (systemColorScheme == .dark)
-            if !activeProfileOverlay && !settings.reduceDynamicBlur {
+            if !activeProfileOverlay && !glass.solid {
                 activeProfileSnapshot = OverlayBackdropRenderer.captureBlurred(
                     dark: dark,
                     blurRadius: 14.0,

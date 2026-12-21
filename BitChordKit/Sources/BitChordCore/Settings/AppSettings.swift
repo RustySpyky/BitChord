@@ -7,8 +7,8 @@ private let appSettingsLog = Logger(subsystem: "com.music.bitchord", category: "
 // Ports data/settings/AppSettings.kt.
 //
 // Dropped as Android-only (PORTING.md §3 and §4): export_downloads, output_pcm_mode,
-// prefer_usb_dac, high_performance_mode, performance_refresh_rate, liquid_glass,
-// stop_on_task_removed, filter_non_music_audio and local_music_folder_uri (MediaStore scanning),
+// prefer_usb_dac, high_performance_mode, performance_refresh_rate,
+// stop_on_task_removed and local_music_folder_uri (MediaStore scanning),
 // audioSessionId. `meteredConnection` is replaced by NetworkMonitor (pass its status to the
 // derived-value methods). The Automix runtime flows (smartMixInProgress, smartAnalysis, …) were
 // never settings and belong to Playback/Automix; their value types live in SettingsEnums.swift.
@@ -105,7 +105,7 @@ public final class AppSettings {
         didSet { write(.youtubePremiumAudio, youtubePremiumAudio) }
     }
 
-    /// Preferred codec for YouTube playback and new downloads.
+    /// Preferred codec for YouTube playback and downloads without the AAC override.
     public var youtubeAudioCodec: YouTubeAudioCodec = .auto {
         didSet { write(.youtubeAudioCodec, youtubeAudioCodec.rawValue) }
     }
@@ -115,6 +115,11 @@ public final class AppSettings {
     /// data plan or refusing with a sentence naming this switch, only the second is recoverable.
     public var wifiOnlyDownloads: Bool = true {
         didSet { write(.wifiOnlyDownloads, wifiOnlyDownloads) }
+    }
+
+    /// Request AAC in M4A for new YouTube downloads, independently of the streaming codec.
+    public var exportCompatibleDownloads: Bool = false {
+        didSet { write(.exportCompatibleDownloads, exportCompatibleDownloads) }
     }
 
     /// Keep available Canvas clips alongside audio when animated covers are enabled.
@@ -142,6 +147,15 @@ public final class AppSettings {
             write(.crossfadeSeconds, crossfadeSeconds)
         }
     }
+
+    /// Override playback only. The listener's original preferences remain available on exit.
+    public var pureAudio: Bool = false {
+        didSet { write(.pureAudio, pureAudio) }
+    }
+
+    public var effectiveAutomix: Bool { !pureAudio && smartFadeEnabled }
+    public var effectiveCrossfadeSeconds: Int { pureAudio ? 0 : crossfadeSeconds }
+    public var effectivePlaybackSpeed: Float { pureAudio ? 1 : playbackSpeed }
 
     /// Automix: let the analyser pick each transition's timing and length. ``crossfadeSeconds`` is
     /// only the fallback while a pair is still being analysed. Off by default: analysis costs a
@@ -206,6 +220,43 @@ public final class AppSettings {
     /// The app's own stereo widening (not object-based spatial audio).
     public var spatialAudio: Bool = false {
         didSet { write(.spatialAudio, spatialAudio) }
+    }
+
+    /// Offer the microphone in Lyrics. Starting separation is always a session-only choice.
+    public var karaokeFeature = false {
+        didSet { write(.karaokeFeature, karaokeFeature) }
+    }
+
+    public var karaokeVocals: Float = 0.2 {
+        didSet {
+            let clamped = karaokeVocals.isFinite ? karaokeVocals.clamped(to: 0...1) : 0.2
+            if clamped != karaokeVocals { karaokeVocals = clamped; return }
+            write(.karaokeVocals, karaokeVocals)
+        }
+    }
+
+    public var karaokeDrums: Float = 1 {
+        didSet {
+            let clamped = karaokeDrums.isFinite ? karaokeDrums.clamped(to: 0...1) : 1
+            if clamped != karaokeDrums { karaokeDrums = clamped; return }
+            write(.karaokeDrums, karaokeDrums)
+        }
+    }
+
+    public var karaokeBass: Float = 1 {
+        didSet {
+            let clamped = karaokeBass.isFinite ? karaokeBass.clamped(to: 0...1) : 1
+            if clamped != karaokeBass { karaokeBass = clamped; return }
+            write(.karaokeBass, karaokeBass)
+        }
+    }
+
+    public var karaokeInstruments: Float = 1 {
+        didSet {
+            let clamped = karaokeInstruments.isFinite ? karaokeInstruments.clamped(to: 0...1) : 1
+            if clamped != karaokeInstruments { karaokeInstruments = clamped; return }
+            write(.karaokeInstruments, karaokeInstruments)
+        }
     }
 
     /// Playback rate, clamped to ``playbackSpeedRange``.
@@ -377,6 +428,19 @@ public final class AppSettings {
         didSet { write(.reduceAnimation, reduceAnimation) }
     }
 
+    /// Preserve existing iOS glass by default. Accessibility overrides never rewrite these choices.
+    public var liquidGlass: Bool = true {
+        didSet { write(.liquidGlass, liquidGlass) }
+    }
+
+    public var glassPerformance: Bool = false {
+        didSet { write(.glassPerformance, glassPerformance) }
+    }
+
+    public var progressiveBlur: Bool = false {
+        didSet { write(.progressiveBlur, progressiveBlur) }
+    }
+
     /// Solid fills instead of blur (status bar, mini player, bottom fade, lyrics focus).
     public var reduceDynamicBlur: Bool = false {
         didSet { write(.reduceDynamicBlur, reduceDynamicBlur) }
@@ -457,6 +521,10 @@ public final class AppSettings {
     /// Cover art as a full-bleed banner off the top of the screen rather than a square card.
     public var fullBleedArtwork: Bool = true {
         didSet { write(.fullBleedArtwork, fullBleedArtwork) }
+    }
+
+    public var portraitCoverArt: Bool = false {
+        didSet { write(.portraitCoverArt, portraitCoverArt) }
     }
 
     /// Extend album and playlist covers to the page edges in tall windows.
@@ -663,6 +731,11 @@ public final class AppSettings {
     /// Whether Library's On-device list shows the Cached songs folder (`KEY_SHOW_CACHE_FOLDER`).
     public var showCacheFolder: Bool = false {
         didSet { write(.showCacheFolder, showCacheFolder) }
+    }
+
+    /// Applies only to folder scans. Explicit file picks always use the playable-file rules.
+    public var filterNonMusicAudio: Bool = true {
+        didSet { write(.filterNonMusicAudio, filterNonMusicAudio) }
     }
 
     /// Persistent security-scoped bookmark for the user-linked Files folder auto-synced into Local Music.
@@ -1234,11 +1307,13 @@ public final class AppSettings {
         youtubePremiumAudio = readBool(.youtubePremiumAudio, default: false)
         youtubeAudioCodec = readEnum(.youtubeAudioCodec, default: .auto)
         wifiOnlyDownloads = readBool(.wifiOnlyDownloads, default: true)
+        exportCompatibleDownloads = readBool(.exportCompatibleDownloads, default: false)
         downloadCanvas = readBool(.downloadCanvas, default: true)
         keepLikedDownloaded = readBool(.keepLikedDownloaded, default: false)
         autoSyncPlaylists = readBool(.autoSyncPlaylists, default: false)
 
         crossfadeSeconds = readInt(.crossfadeSeconds, default: 0)
+        pureAudio = readBool(.pureAudio, default: false)
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
         automixPerformanceMode = readEnum(.automixPerformanceMode, default: .balanced)
         skipSilence = readBool(.skipSilence, default: false)
@@ -1251,6 +1326,11 @@ public final class AppSettings {
         migrateDirectSourceStream()
         directSourceStream = readEnum(.directSourceStream, default: .off)
         spatialAudio = readBool(.spatialAudio, default: false)
+        karaokeFeature = readBool(.karaokeFeature, default: false)
+        karaokeVocals = readFloat(.karaokeVocals, default: 0.2)
+        karaokeDrums = readFloat(.karaokeDrums, default: 1)
+        karaokeBass = readFloat(.karaokeBass, default: 1)
+        karaokeInstruments = readFloat(.karaokeInstruments, default: 1)
         playbackSpeed = readFloat(.playbackSpeed, default: 1.0)
         autoplay = readBool(.autoplay, default: true)
         shuffleEnabled = readBool(.shuffleEnabled, default: false)
@@ -1280,6 +1360,9 @@ public final class AppSettings {
         appAnalyticsChoice = readEnum(.appAnalyticsChoice, default: .undecided)
         keepDiagnosticLog = readBool(.keepDiagnosticLog, default: true)
         reduceAnimation = readBool(.reduceAnimation, default: false)
+        liquidGlass = readBool(.liquidGlass, default: true)
+        glassPerformance = readBool(.glassPerformance, default: false)
+        progressiveBlur = readBool(.progressiveBlur, default: false)
         reduceDynamicBlur = readBool(.reduceDynamicBlur, default: false)
         hideVolumeBar = readBool(.hideVolumeBar, default: false)
         hidePlayerHandle = readBool(.hidePlayerHandle, default: false)
@@ -1302,6 +1385,7 @@ public final class AppSettings {
         hideHomeMoods = readBool(.hideHomeMoods, default: false)
         squareVideoThumbnails = readBool(.squareVideoThumbnails, default: false)
         fullBleedArtwork = readBool(.fullBleedArtwork, default: true)
+        portraitCoverArt = readBool(.portraitCoverArt, default: false)
         fullBleedDetailArtwork = readBool(.fullBleedDetailArtwork, default: false)
         showTotalDuration = readBool(.showTotalDuration, default: false)
         appFont = readEnum(.appFont, default: .default)
@@ -1339,6 +1423,7 @@ public final class AppSettings {
         cachedMusicOrder = Self.decodeStringList(readString(.cachedMusicOrder))
         localMusicOrder = Self.decodeStringList(readString(.localMusicOrder))
         downloadedMusicOrder = Self.decodeStringList(readString(.downloadedMusicOrder))
+        filterNonMusicAudio = readBool(.filterNonMusicAudio, default: true)
         showCacheFolder = readBool(.showCacheFolder, default: false)
         localMusicFolderBookmark = readString(.localMusicFolderBookmark).flatMap { Data(base64Encoded: $0) }
         localMusicFolderName = readString(.localMusicFolderName) ?? ""
